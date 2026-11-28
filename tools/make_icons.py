@@ -37,9 +37,10 @@ PNGS = [
 ]
 # The masters' full-size background square; removed for the transparent files.
 BACKGROUND = re.compile(r'<rect width="1024" height="1024" fill="[^"]*"/>')
-# "Now playing" artwork that OwnTone sends to AirPlay devices: square, full 4K height.
-# JPEG keeps it at a few hundred KB; OwnTone scales it down to what a device asks for.
-ARTWORK = (DARK, "now-playing.jpg", 2160, 92)
+# "Now playing" artwork that OwnTone sends to AirPlay devices. 600 px, OwnTone's AirPlay
+# limit: bigger artwork it re-encodes at low quality; this size goes out as it is
+# (records.AIRPLAY_PX, RESULTS.md 2026-11-28).
+ARTWORK = (DARK, "now-playing.jpg", 600, 92)
 # Browsers ask for /favicon.ico; it doesn't know the theme, so it keeps its background.
 FAVICON_ICO = (DARK, FRONTEND / "favicon.ico", (16, 32, 48))
 

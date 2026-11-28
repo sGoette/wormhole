@@ -5,19 +5,38 @@ updating the app never touches it. Covers are files, not database blobs: OwnTone
 by path for the "now playing" artwork, and a backup is a plain copy of the folder.
 """
 
+import logging
 import os
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
 from contextlib import closing
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any, Callable, List, Optional
 
 from .covers import COVER_BYTES_MAX, image_kind
 
+log = logging.getLogger(__name__)
+
 TEXT_MAX = 200
+# OwnTone asks for at most 600x600 for AirPlay (artwork.h ART_DEFAULT_*, outputs/airplay.c)
+# and re-encodes anything bigger with ffmpeg's default JPEG settings: 31 kB, blocky on a TV
+# (RESULTS.md 2026-11-28). A JPEG within the limit goes out unchanged, so we make that copy
+# ourselves, at high quality.
+AIRPLAY_PX = 600
+
+
+def ffmpeg_fit(src: Path, dst: Path) -> None:
+    """`src` scaled down to fit AIRPLAY_PX (never up), as a high-quality JPEG."""
+    fit = (f"scale='min({AIRPLAY_PX},iw)':'min({AIRPLAY_PX},ih)'"
+           ":force_original_aspect_ratio=decrease:flags=lanczos")
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                    "-i", str(src), "-vf", fit, "-frames:v", "1", "-q:v", "2",
+                    "-pix_fmt", "yuvj420p", "-f", "mjpeg", str(dst)],
+                   check=True, capture_output=True, timeout=30)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS records (
@@ -68,10 +87,12 @@ def clean(value: Any, field: str, required: bool = False) -> str:
 
 
 class Records:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, fit: Callable[[Path, Path], None] = ffmpeg_fit):
         self.root = root
         self.db = root / "records.db"
         self.covers = root / "covers"
+        self.airplay = root / "airplay"  # 600 px copies for OwnTone, made from covers/
+        self.fit = fit
         self.lock = threading.Lock()  # the web server answers requests in threads
 
     def _connect(self) -> sqlite3.Connection:
@@ -158,12 +179,38 @@ class Records:
     def cover_path(self, record: Record) -> Optional[Path]:
         return self.covers / record.cover if record.cover else None
 
+    def airplay_cover(self, record: Record) -> Optional[Path]:
+        """The cover as OwnTone should get it (see AIRPLAY_PX), made on first use; the
+        original if that fails (no ffmpeg): OwnTone then scales it itself."""
+        src = self.cover_path(record)
+        if src is None:
+            return None
+        dst = self.airplay / (Path(record.cover).stem + ".jpg")
+        if dst.is_file():
+            return dst
+        tmp = dst.with_name(f".{dst.name}.tmp")
+        try:
+            self.airplay.mkdir(parents=True, exist_ok=True)
+            self.fit(src, tmp)
+            if image_kind(tmp.read_bytes()[:8]) != "jpg":
+                raise OSError("not a JPEG")
+            os.chmod(tmp, 0o644)  # OwnTone runs as another user and reads it by path
+            os.replace(tmp, dst)
+        except (OSError, subprocess.SubprocessError) as exc:
+            log.warning("records: no %d px copy of %s, OwnTone scales it itself: %s",
+                        AIRPLAY_PX, src.name, exc)
+            if tmp.exists():
+                tmp.unlink()
+            return src
+        return dst
+
     def _remove_cover(self, name: str) -> None:
         if name:
-            try:
-                (self.covers / name).unlink()
-            except FileNotFoundError:
-                pass
+            for path in (self.covers / name, self.airplay / (Path(name).stem + ".jpg")):
+                try:
+                    path.unlink()
+                except FileNotFoundError:
+                    pass
 
     @staticmethod
     def _id(record_id: Any) -> int:

@@ -17,8 +17,9 @@ from . import config
 
 log = logging.getLogger(__name__)
 
-# Files whose changes need `sudo server/install.sh` (root) to take effect.
-NEEDS_INSTALL = ["server/", "config/owntone.conf.in"]
+# Files whose changes need `sudo server/install.sh` (root) to take effect. The setup guide
+# lives in server/ too, but changing it needs no re-run (git pathspec exclusion).
+NEEDS_INSTALL = ["server/", "config/owntone.conf.in", ":(exclude)server/README.md"]
 STATE_FILE = "wormhole-previous-commit"  # inside .git, so it never shows as a local change
 
 

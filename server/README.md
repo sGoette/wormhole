@@ -145,6 +145,10 @@ Debian itself: `apt-get update && apt-get upgrade` now and then (as root).
   29.4 reads the pipe's `.metadata` FIFO only then. wormhole writes the record chosen in the
   Records tab there (title, artist, cover), and the speakers and the Apple TV show it without
   a break in the music. OwnTone finds wormhole's pipe "already playing" and leaves it alone.
+- **Apple TV text one update behind (workaround in wormhole):** with OwnTone 29.4 the Apple
+  TV shows a mid-stream update's cover at once but its text only with the next update.
+  wormhole sends every record change a second time after 3 s (`App._resend_later()` in
+  `src/wormhole/web.py`, marked as a hack). Remove it once OwnTone or tvOS fixes this.
 - **A speaker can pause everything** (e.g. an Apple TV falling asleep, seen with 29.3; with
   29.4's MediaRemote "now playing" it stays awake). Play in the web UI or Control Center
   resumes. After a *stop* from a speaker, OwnTone restarts the pipe on its own, as "turntable"

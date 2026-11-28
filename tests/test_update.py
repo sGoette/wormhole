@@ -66,6 +66,10 @@ class UpdaterTest(unittest.TestCase):
         self.assertEqual(sorted(self.up.check()["needs_install"]),
                          ["config/owntone.conf.in", "server/install.sh"])
 
+    def test_setup_guide_changes_need_no_install(self):
+        self.push("server/README.md", "docs only")
+        self.assertEqual(self.up.check()["needs_install"], [])
+
     def test_rollback_and_undo(self):
         self.push("src/a.py", "second")
         self.up.apply()

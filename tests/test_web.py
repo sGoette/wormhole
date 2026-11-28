@@ -8,6 +8,7 @@ import struct
 import tempfile
 import types
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -370,7 +371,7 @@ class WebTest(WebBase):
             with urllib.request.urlopen(self.base + src, timeout=3) as resp:
                 self.assertEqual(resp.read(len(sig)), sig, src)
 
-    def test_now_playing_artwork_is_a_big_jpeg(self):
+    def test_now_playing_artwork_fits_owntones_airplay_limit(self):
         art = config.path(config.load(str(ROOT / "config" / "local.env")),
                           "NOW_PLAYING_ARTWORK")
         data = art.read_bytes()
@@ -378,7 +379,8 @@ class WebTest(WebBase):
         # JPEG SOF0 marker: height and width follow the precision byte
         sof = data.index(b"\xff\xc0")
         height, width = struct.unpack(">HH", data[sof + 5:sof + 9])
-        self.assertEqual((width, height), (2160, 2160))
+        # OwnTone's AirPlay limit: a bigger one it re-encodes at low quality.
+        self.assertEqual((width, height), (600, 600))
 
     def test_owntone_down_still_serves_state(self):
         self.fake.close()
@@ -418,11 +420,37 @@ class FakeSource(covers.CoverSource):
         raise covers.CoverError("Fake has no cover for this album")
 
 
+class FakeMetaPipe:
+    """Stands in for pipemeta.MetadataPipe: records what is sent."""
+
+    def __init__(self, reading=True):
+        self.reading, self.sent = reading, []
+        self.changed = threading.Condition()
+
+    def send(self, title, artist, picture=None):
+        with self.changed:
+            self.sent.append((title, artist, picture))
+            self.changed.notify_all()
+        return self.reading
+
+    def wait_for(self, count, timeout=2.0):
+        with self.changed:
+            return self.changed.wait_for(lambda: len(self.sent) >= count, timeout)
+
+
 class RecordsApiTest(WebBase):
     def setUp(self):
         super().setUp()
         self.source = FakeSource()
         self.app.cover_sources = {"fake": self.source}
+        # The 600 px AirPlay copy without ffmpeg: a plain copy is enough here.
+        self.app.records.fit = lambda src, dst: dst.write_bytes(src.read_bytes())
+        self.addCleanup(self.cancel_resend)
+
+    def cancel_resend(self):
+        timer = self.app._resend_timer
+        if timer is not None:
+            timer.cancel()
 
     def add_blue_train(self):
         code, r = self.call("POST", "/api/records", {"source": "fake", "ref": "r1",
@@ -507,7 +535,9 @@ class RecordsApiTest(WebBase):
         self.assertEqual(self.call("GET", "/api/records")[1]["current"], r["id"])
         # The next playback start puts it on OwnTone's queue item.
         self.app.owntone.play_pipe("turntable")
-        cover = self.tmp / "records" / r["cover_url"].lstrip("/")
+        # The AirPlay copy (records.AIRPLAY_PX), not the original cover.
+        cover = self.tmp / "records" / "airplay" / (Path(r["cover_url"]).stem + ".jpg")
+        self.assertTrue(cover.is_file())
         update = [p for m, p, _ in self.fake.requests if p.startswith("/api/queue/items/42?")]
         self.assertEqual(update[-1], "/api/queue/items/42?artwork_url=file:" + str(cover) +
                          "&title=Blue%20Train&artist=John%20Coltrane")
@@ -576,6 +606,41 @@ class RecordsApiTest(WebBase):
         self.assertIn(b"<code>6d696e6d</code>", received)  # minm (title)
         self.assertIn(base64.b64encode(b"Blue Train"), received)
         self.assertIn(b"<code>50494354</code>", received)  # PICT (the cover)
+
+    def test_now_playing_is_sent_twice_owntone_workaround(self):
+        # OwnTone issue workaround (web.App._resend_later): the Apple TV shows the text of
+        # a mid-stream update only with the next one, so the same info goes out again.
+        pipe = FakeMetaPipe()
+        self.app.meta_pipe = pipe
+        self.app.now_playing_resend_s = 0.05
+        r = self.add_blue_train()
+        self.call("PUT", "/api/now-playing", {"record": r["id"]})
+        self.assertTrue(pipe.wait_for(2))
+        first, second = pipe.sent
+        self.assertEqual(first, second)
+        self.assertEqual(first[:2], ("Blue Train", "John Coltrane"))
+        self.assertTrue(first[2])  # with the cover
+
+    def test_a_newer_change_cancels_the_resend(self):
+        pipe = FakeMetaPipe()
+        self.app.meta_pipe = pipe
+        self.app.now_playing_resend_s = 0.3
+        r = self.add_blue_train()
+        self.call("PUT", "/api/now-playing", {"record": r["id"]})
+        self.call("PUT", "/api/now-playing", {"record": None})
+        self.assertTrue(pipe.wait_for(3))
+        titles = [t for t, _a, _p in pipe.sent]
+        self.assertEqual(titles, ["Blue Train", "", ""])  # no stale "Blue Train" resend
+
+    def test_no_resend_when_owntone_is_not_reading(self):
+        pipe = FakeMetaPipe(reading=False)
+        self.app.meta_pipe = pipe
+        self.app.now_playing_resend_s = 0.05
+        r = self.add_blue_train()
+        self.call("PUT", "/api/now-playing", {"record": r["id"]})
+        time.sleep(0.2)
+        self.assertEqual(len(pipe.sent), 1)
+        self.assertIsNone(self.app._resend_timer)
 
     def test_without_records_dir(self):
         self.app.records = None

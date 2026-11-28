@@ -17,7 +17,13 @@ class RecordsTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name) / "records"
-        self.lib = Records(self.root)
+        self.fits = []
+        self.lib = Records(self.root, fit=self.fake_fit)
+
+    def fake_fit(self, src, dst):
+        """Stands in for ffmpeg: writes a smaller JPEG."""
+        self.fits.append(src.name)
+        dst.write_bytes(JPEG[:100])
 
     def test_empty_library_creates_its_folder(self):
         self.assertEqual(self.lib.all(), [])
@@ -101,6 +107,34 @@ class RecordsTest(unittest.TestCase):
         self.assertEqual(self.lib.find("itunes", "1234"), r)
         self.assertIsNone(self.lib.find("musicbrainz", "1234"))
         self.assertIsNone(self.lib.find("", ""))
+
+    def test_airplay_copy_made_once_and_readable(self):
+        r = self.lib.add("Blue Train", cover=PNG)
+        copy = self.lib.airplay_cover(r)
+        self.assertEqual(copy, self.root / "airplay" / (Path(r.cover).stem + ".jpg"))
+        self.assertEqual(copy.read_bytes(), JPEG[:100])
+        self.assertEqual(stat.S_IMODE(copy.stat().st_mode), 0o644)
+        self.assertEqual(self.lib.airplay_cover(r), copy)
+        self.assertEqual(self.fits, [r.cover])  # cached
+
+    def test_airplay_copy_falls_back_to_the_cover(self):
+        def broken(src, dst):
+            raise OSError("ffmpeg not found")
+        lib = Records(self.root, fit=broken)
+        r = lib.add("Blue Train", cover=JPEG)
+        with self.assertLogs("wormhole.records", "WARNING"):
+            self.assertEqual(lib.airplay_cover(r), lib.cover_path(r))
+        self.assertEqual(list((self.root / "airplay").iterdir()), [])  # no leftovers
+        self.assertIsNone(lib.airplay_cover(lib.add("No cover")))
+
+    def test_airplay_copy_goes_with_its_cover(self):
+        r = self.lib.add("Blue Train", cover=JPEG)
+        old = self.lib.airplay_cover(r)
+        r = self.lib.set_cover(r.id, PNG)
+        self.assertFalse(old.exists())
+        new = self.lib.airplay_cover(r)
+        self.lib.delete(r.id)
+        self.assertFalse(new.exists())
 
 
 if __name__ == "__main__":

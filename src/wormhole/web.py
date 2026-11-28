@@ -29,6 +29,11 @@ log = logging.getLogger(__name__)
 FRONTEND = Path(__file__).resolve().parent / "frontend"
 
 
+# OwnTone issue workaround: "now playing" goes to OwnTone a second time after this many
+# seconds, so the Apple TV shows the right text (App._resend_later).
+NOW_PLAYING_RESEND_S = 3.0
+
+
 class PinRequired(OwnToneError):
     """The device wants PIN pairing; the UI asks for the PIN instead of showing an error."""
 
@@ -75,6 +80,10 @@ class App:
         self.meta_pipe = MetadataPipe.for_pcm_pipe(config.path(cfg, "PCM_PIPE")) \
             if cfg.get("PCM_PIPE") else None
         self.now_playing: Optional[Record] = None
+        # OwnTone issue workaround, see _resend_later().
+        self.now_playing_resend_s = NOW_PLAYING_RESEND_S
+        self._resend_timer: Optional[threading.Timer] = None
+        self._resend_lock = threading.Lock()
         self._restore_now_playing()
 
     # -- software updates (see update.py)
@@ -280,6 +289,7 @@ class App:
                 warning = f"Added without a cover: {exc}"  # a photo can be added later
         record = library.add(body.get("title"), body.get("artist"), body.get("year"),
                              source=name, source_ref=ref if name else "", cover=cover)
+        library.airplay_cover(record)  # now, so choosing the record later is quick
         log.info("records: added %s / %s (%s)", record.artist, record.title, name or "by hand")
         return dict(record.to_json(), warning=warning)
 
@@ -292,6 +302,7 @@ class App:
     def set_record_cover(self, record_id: str, data: bytes) -> dict:
         """A photo of the sleeve from the web UI (resized there: JPEG, at most 1200 px)."""
         record = self.library().set_cover(record_id, data)
+        self.library().airplay_cover(record)
         self._refresh_now_playing(record)
         return record.to_json()
 
@@ -344,18 +355,54 @@ class App:
         record = self.now_playing
         if record is not None and self.records is not None:
             title, artist = record.title, record.artist
-            artwork = self.records.cover_path(record) or artwork
+            artwork = self.records.airplay_cover(record) or artwork
         # Used when playback (re)starts: OwnTone.play_pipe puts it on the queue item.
         self.owntone.title, self.owntone.artist, self.owntone.artwork = title, artist, artwork
         if not send or self.meta_pipe is None:
             return
         # While the pipe plays: straight to the speakers through the metadata pipe.
+        if self._send_now_playing(title, artist, artwork):
+            self._resend_later(title, artist, artwork)
+
+    def _send_now_playing(self, title: str, artist: str, artwork: Optional[Path]) -> bool:
+        """True if OwnTone took it (it reads the metadata pipe only while playing it)."""
         try:
             picture = artwork.read_bytes() if artwork is not None else None
-            if not self.meta_pipe.send(title, artist, picture):
-                log.debug("now playing: OwnTone isn't playing the pipe, used on next start")
+            if self.meta_pipe is not None and self.meta_pipe.send(title, artist, picture):
+                return True
+            log.debug("now playing: OwnTone isn't playing the pipe, used on next start")
         except (OSError, ValueError) as exc:
             log.warning("now playing: could not update OwnTone: %s", exc)
+        return False
+
+    def _resend_later(self, title: str, artist: str, artwork: Optional[Path]) -> None:
+        """HACK, OwnTone issue workaround: send the same "now playing" again a little later.
+
+        With OwnTone 29.4 the Apple TV shows a mid-stream update's cover at once but its
+        text only with the next update: it always showed the previous record's title
+        (seen 2026-11-28, RESULTS.md). OwnTone sends the full info every time (MediaRemote
+        "replace"), but with the same item id for the whole stream; tvOS seems to apply the
+        text of such an update late. Sending it a second time showed the right text right
+        away (tested on the server, 2026-11-28). The delay must be longer than OwnTone's
+        output buffer (~2 s), or OwnTone merges both into one update. A newer change cancels
+        a pending resend. Remove once OwnTone (or tvOS) handles it.
+        """
+        with self._resend_lock:
+            if self._resend_timer is not None:
+                self._resend_timer.cancel()
+
+            def resend() -> None:
+                with self._resend_lock:
+                    if self._resend_timer is not timer:
+                        return  # superseded by a newer change
+                    self._resend_timer = None
+                log.debug("now playing sent again (OwnTone issue workaround)")
+                self._send_now_playing(title, artist, artwork)
+
+            timer = threading.Timer(self.now_playing_resend_s, resend)
+            timer.daemon = True
+            self._resend_timer = timer
+            timer.start()
 
     def pair_output(self, output_id: str, pin: str) -> None:
         """PIN pairing as OwnTone expects it (maintainer, issue #1967): switching on started
