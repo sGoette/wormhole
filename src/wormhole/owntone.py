@@ -190,6 +190,14 @@ class OwnTone:
             params.append(("artist", self.artist))
         return urllib.parse.urlencode(params, quote_via=urllib.parse.quote, safe=":/")
 
+    def set_playing_artwork(self, artwork: Path) -> None:
+        """Artwork of the playing queue item, as a path OwnTone reads itself. Only the
+        database changes; the speakers get it with the next metadata update (the metadata
+        pipe's title/artist, pipemeta.py). Fails (HTTP 400) when nothing plays."""
+        query = urllib.parse.urlencode({"artwork_url": f"file:{artwork}"},
+                                       quote_via=urllib.parse.quote, safe=":/")
+        self._request("PUT", f"/api/queue/items/now_playing?{query}")
+
     def set_master_volume(self, volume: int) -> None:
         self._request("PUT", f"/api/player/volume?volume={int(volume)}")
 

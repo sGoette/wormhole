@@ -160,6 +160,12 @@ class OwnToneTest(unittest.TestCase):
             self.ot.play_pipe("turntable")
         self.assertEqual(self.fake.requests[-1][:2], ("PUT", "/api/player/play"))
 
+    def test_set_playing_artwork_by_path(self):
+        self.ot.set_playing_artwork(Path("/var/lib/wormhole/records/airplay/1 a.jpg"))
+        self.assertEqual(self.fake.requests[-1][:2], (
+            "PUT", "/api/queue/items/now_playing?artwork_url="
+                   "file:/var/lib/wormhole/records/airplay/1%20a.jpg"))
+
     def test_play_pipe_unknown_name(self):
         with self.assertRaisesRegex(OwnToneError, "no unique pipe named 'other'.*turntable"):
             self.ot.play_pipe("other")

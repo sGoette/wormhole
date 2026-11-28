@@ -365,10 +365,23 @@ class App:
             self._resend_later(title, artist, artwork)
 
     def _send_now_playing(self, title: str, artist: str, artwork: Optional[Path]) -> bool:
-        """True if OwnTone took it (it reads the metadata pipe only while playing it)."""
+        """True if OwnTone took it (it reads the metadata pipe only while playing it).
+
+        The cover goes by path through the JSON API, never as a picture through the pipe:
+        OwnTone stores a piped picture in a temporary file and deletes the previous one at
+        the next picture, even while an update that points to it waits to be played (~5 s,
+        the output buffer). Playing that update then crashed OwnTone 29.4 (SIGSEGV, seen
+        2026-11-28 on the server, RESULTS.md). Our cover files stay. The pipe gets title and
+        artist only; that update makes OwnTone send everything, cover included."""
+        if self.meta_pipe is None:
+            return False
+        if artwork is not None:
+            try:
+                self.owntone.set_playing_artwork(artwork)
+            except OwnToneError as exc:  # nothing playing: play_pipe sets it at the start
+                log.debug("now playing: artwork not set: %s", exc)
         try:
-            picture = artwork.read_bytes() if artwork is not None else None
-            if self.meta_pipe is not None and self.meta_pipe.send(title, artist, picture):
+            if self.meta_pipe.send(title, artist):
                 return True
             log.debug("now playing: OwnTone isn't playing the pipe, used on next start")
         except (OSError, ValueError) as exc:
@@ -383,9 +396,10 @@ class App:
         (seen 2026-11-28, RESULTS.md). OwnTone sends the full info every time (MediaRemote
         "replace"), but with the same item id for the whole stream; tvOS seems to apply the
         text of such an update late. Sending it a second time showed the right text right
-        away (tested on the server, 2026-11-28). The delay must be longer than OwnTone's
-        output buffer (~2 s), or OwnTone merges both into one update. A newer change cancels
-        a pending resend. Remove once OwnTone (or tvOS) handles it.
+        away (tested on the server, 2026-11-28). It may arrive before the first one is
+        played (OwnTone holds updates for its output buffer, ~5 s on the server): harmless
+        now that only text goes through the pipe (see _send_now_playing). A newer change
+        cancels a pending resend. Remove once OwnTone (or tvOS) handles it.
         """
         with self._resend_lock:
             if self._resend_timer is not None:

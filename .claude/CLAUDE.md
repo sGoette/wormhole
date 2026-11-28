@@ -34,7 +34,7 @@ working on it. Test outcomes go in [../RESULTS.md](../RESULTS.md).
 | `src/wormhole/httpserver.py` | Mac + server | Small HTTP server: `Router` (`PUT /api/outputs/{id}`), `StaticFiles` (ETag, no path escape), JSON errors. |
 | `src/wormhole/owntone.py` | Mac + server | OwnTone JSON API client; `wormhole owntone outputs/select/status/…`. |
 | `src/wormhole/owntoneconf.py` | Mac + server | Renders `config/owntone.conf.in` (`wormhole owntone-config`). |
-| `src/wormhole/pipemeta.py` | Mac + server | Mid-stream "now playing" (title, artist, cover) through OwnTone's `<pipe>.metadata` FIFO (Shairport XML items; needs `pipe_autostart = true`). |
+| `src/wormhole/pipemeta.py` | Mac + server | Mid-stream "now playing" through OwnTone's `<pipe>.metadata` FIFO (Shairport XML items; needs `pipe_autostart = true`). Title and artist only: covers go by path via the JSON API (piped pictures crashed OwnTone). |
 | `src/wormhole/records.py` | Mac + server | Record library in `RECORDS_DIR` (outside the checkout): SQLite `records.db` + `covers/` + `airplay/` (600 px copies for OwnTone, made with ffmpeg: it re-encodes bigger ones badly). |
 | `src/wormhole/renderer.py` | Mac + server | Own UPnP MediaRenderer (SSDP, AVTransport, RC, CM, GENA); Play → shared feed; live rename (new UDN). |
 | `src/wormhole/settings.py` | Mac + server | Settings changed in the web UI (renderer name, hidden speakers), JSON in `SETTINGS_FILE`; wins over the env file. |

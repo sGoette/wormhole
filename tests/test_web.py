@@ -605,7 +605,12 @@ class RecordsApiTest(WebBase):
         t.join(5)
         self.assertIn(b"<code>6d696e6d</code>", received)  # minm (title)
         self.assertIn(base64.b64encode(b"Blue Train"), received)
-        self.assertIn(b"<code>50494354</code>", received)  # PICT (the cover)
+        # No picture through the pipe (OwnTone deletes piped pictures too early, see
+        # web.App._send_now_playing): the cover goes by path through the JSON API.
+        self.assertNotIn(b"<code>50494354</code>", received)  # PICT
+        cover = self.tmp / "records" / "airplay" / (Path(r["cover_url"]).stem + ".jpg")
+        self.assertIn(("PUT", "/api/queue/items/now_playing?artwork_url=file:" + str(cover)),
+                      [(m, path) for m, path, _ in self.fake.requests])
 
     def test_now_playing_is_sent_twice_owntone_workaround(self):
         # OwnTone issue workaround (web.App._resend_later): the Apple TV shows the text of
@@ -618,8 +623,10 @@ class RecordsApiTest(WebBase):
         self.assertTrue(pipe.wait_for(2))
         first, second = pipe.sent
         self.assertEqual(first, second)
-        self.assertEqual(first[:2], ("Blue Train", "John Coltrane"))
-        self.assertTrue(first[2])  # with the cover
+        self.assertEqual(first, ("Blue Train", "John Coltrane", None))  # text only
+        artwork_puts = [path for m, path, _ in self.fake.requests
+                        if path.startswith("/api/queue/items/now_playing?artwork_url=")]
+        self.assertEqual(len(artwork_puts), 2)  # the cover by path, both times
 
     def test_a_newer_change_cancels_the_resend(self):
         pipe = FakeMetaPipe()
