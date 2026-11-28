@@ -211,15 +211,53 @@ class ITunes(CoverSource):
         return (self.cfg.get("ITUNES_COUNTRY") or "US").strip().upper()
 
     def search(self, album: str, artist: str, limit: int = SEARCH_LIMIT) -> List[Album]:
-        term = " ".join(f"{artist} {album}".split())
-        if not term:
+        """With an artist: that artist's albums from the store, filtered by the album words.
+        Apple's free-text search ranks singles and namesakes first and often misses the
+        album itself ("Bad Omens The Death Of Peace Of Mind": 1 unrelated result, while the
+        album is in the artist's list; seen 2026-11-28). Free text stays the fallback."""
+        album, artist = " ".join(album.split()), " ".join(artist.split())
+        if not album and not artist:
             raise ValueError("Enter an album or an artist.")
+        found: List[Album] = []
+        if artist:
+            found = self.artist_albums(artist, album)
+        if not found:
+            found = self.term_search(f"{artist} {album}".strip(), limit)
+        return found[:limit]
+
+    def artist_albums(self, artist: str, album: str) -> List[Album]:
+        query = urllib.parse.urlencode({"term": artist, "media": "music",
+                                        "entity": "musicArtist", "limit": "5",
+                                        "country": self.country})
+        artists = [r for r in self.get_json(f"{self.api}search?{query}").get("results") or []
+                   if isinstance(r, dict) and r.get("artistId")]
+        if not artists:
+            return []
+        # The exact name if Apple has it, else its best guess (the first).
+        wanted = artist.casefold()
+        best = next((a for a in artists if str(a.get("artistName", "")).casefold() == wanted),
+                    artists[0])
+        query = urllib.parse.urlencode({"id": best["artistId"], "entity": "album",
+                                        "limit": "200", "country": self.country})
+        albums = self.albums(self.get_json(f"{self.api}lookup?{query}"))
+        words = album.casefold().split()
+        hits = [a for a in albums if all(w in a.title.casefold() for w in words)]
+        # The album itself before its singles and deluxe editions, then newest first.
+        hits.sort(key=lambda a: (a.title.casefold() != album.casefold(),
+                                 a.title.endswith(" - Single"), -int(a.year or 0)))
+        return hits
+
+    def term_search(self, term: str, limit: int) -> List[Album]:
         query = urllib.parse.urlencode({"term": term, "media": "music", "entity": "album",
                                         "limit": str(limit), "country": self.country})
-        data = self.get_json(f"{self.api}search?{query}")
+        return self.albums(self.get_json(f"{self.api}search?{query}"))
+
+    def albums(self, data: dict) -> List[Album]:
         out = []
         for r in data.get("results") or []:
-            if not isinstance(r, dict) or not r.get("collectionId"):
+            # A lookup also returns the artist itself (wrapperType "artist").
+            if not isinstance(r, dict) or not r.get("collectionId") \
+                    or r.get("wrapperType", "collection") != "collection":
                 continue
             tracks = r.get("trackCount")
             out.append(Album(self.name, str(r["collectionId"]), r.get("collectionName", ""),

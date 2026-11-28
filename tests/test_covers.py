@@ -29,7 +29,8 @@ IT_SEARCH = {"resultCount": 1, "results": [
 
 
 class FakeWeb:
-    """fetch() stand-in: answers by URL prefix, records every request."""
+    """fetch() stand-in: answers by the first key that occurs in the URL (put the specific
+    ones first), records every request."""
 
     def __init__(self, answers: Dict[str, List[Tuple[int, bytes]]]):
         self.answers = answers
@@ -37,8 +38,8 @@ class FakeWeb:
 
     def __call__(self, url: str, headers: Dict[str, str], timeout: float) -> Tuple[int, bytes]:
         self.requests.append((url, headers))
-        for prefix, replies in self.answers.items():
-            if url.startswith(prefix):
+        for key, replies in self.answers.items():
+            if key in url:
                 return replies.pop(0) if len(replies) > 1 else replies[0]
         return 404, b"not found"
 
@@ -147,15 +148,54 @@ class ITunesTest(unittest.TestCase):
         self.web = FakeWeb(answers)
         return ITunes(cfg or {}, self.web)
 
-    def test_search_results(self):
-        src = self.source({ITunes.api + "search": [as_json(IT_SEARCH)]}, {"ITUNES_COUNTRY": "ch"})
-        (a,) = src.search("Blue Train", "John Coltrane")
-        self.assertEqual((a.ref, a.title, a.artist, a.year, a.kind),
-                         ("1234", "Blue Train (Remastered)", "John Coltrane", "1957", "7 tracks"))
+    ARTISTS = {"resultCount": 2, "results": [
+        {"wrapperType": "artist", "artistName": "John Coltrane Tribute", "artistId": 9},
+        {"wrapperType": "artist", "artistName": "John Coltrane", "artistId": 77}]}
+    DISCOGRAPHY = {"resultCount": 5, "results": [
+        {"wrapperType": "artist", "artistName": "John Coltrane", "artistId": 77},
+        {"wrapperType": "collection", "collectionId": 3, "collectionName": "Giant Steps",
+         "artistName": "John Coltrane", "releaseDate": "1960-01-27T08:00:00Z"},
+        {"wrapperType": "collection", "collectionId": 2,
+         "collectionName": "Blue Train (Remastered)", "artistName": "John Coltrane",
+         "releaseDate": "2003-01-01T08:00:00Z"},
+        {"wrapperType": "collection", "collectionId": 4, "collectionName": "Blue Train - Single",
+         "artistName": "John Coltrane", "releaseDate": "2024-01-01T08:00:00Z", "trackCount": 1},
+        {"wrapperType": "collection", "collectionId": 1, "collectionName": "Blue Train",
+         "artistName": "John Coltrane", "releaseDate": "1957-09-15T07:00:00Z", "trackCount": 7,
+         "artworkUrl100": "https://is1.example/image/thumb/a/b.jpg/100x100bb.jpg"}]}
+
+    def test_search_with_artist_uses_the_artists_albums(self):
+        src = self.source({"entity=musicArtist": [as_json(self.ARTISTS)],
+                           ITunes.api + "lookup": [as_json(self.DISCOGRAPHY)]},
+                          {"ITUNES_COUNTRY": "ch"})
+        found = src.search("blue train", "John Coltrane")
+        # The exact title first, then other editions, singles last; no "Giant Steps".
+        self.assertEqual([a.ref for a in found], ["1", "2", "4"])
+        a = found[0]
+        self.assertEqual((a.title, a.artist, a.year, a.kind),
+                         ("Blue Train", "John Coltrane", "1957", "7 tracks"))
         self.assertEqual(a.thumb, "https://is1.example/image/thumb/a/b.jpg/250x250bb.jpg")
-        q = query_of(self.web.requests[0][0])
-        self.assertEqual((q["term"], q["entity"], q["country"]),
-                         ("John Coltrane Blue Train", "album", "CH"))
+        artist_q, lookup_q = (query_of(url) for url, _ in self.web.requests)
+        self.assertEqual((artist_q["term"], artist_q["country"]), ("John Coltrane", "CH"))
+        self.assertEqual((lookup_q["id"], lookup_q["entity"]), ("77", "album"))  # exact name
+
+    def test_artist_alone_lists_albums_before_singles(self):
+        src = self.source({"entity=musicArtist": [as_json(self.ARTISTS)],
+                           ITunes.api + "lookup": [as_json(self.DISCOGRAPHY)]})
+        self.assertEqual([a.ref for a in src.search("", "John Coltrane")], ["2", "3", "1", "4"])
+
+    def test_falls_back_to_free_text(self):
+        src = self.source({"entity=musicArtist": [as_json({"results": []})],
+                           ITunes.api + "search": [as_json(IT_SEARCH)]})
+        (a,) = src.search("Blue Train", "Coltrane")
+        self.assertEqual(a.ref, "1234")
+        self.assertEqual(query_of(self.web.requests[-1][0])["term"], "Coltrane Blue Train")
+
+    def test_album_only_is_a_free_text_search(self):
+        src = self.source({ITunes.api + "search": [as_json(IT_SEARCH)]})
+        self.assertEqual([a.ref for a in src.search("Blue Train", "")], ["1234"])
+        self.assertEqual(len(self.web.requests), 1)
+        self.assertEqual(query_of(self.web.requests[0][0])["entity"], "album")
 
     def test_cover_from_lookup(self):
         src = self.source({ITunes.api + "lookup": [as_json(IT_SEARCH)],
