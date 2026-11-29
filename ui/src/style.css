@@ -1,0 +1,397 @@
+/* wormhole web UI. Phone first (Home Screen app on iPhone), wider screens get a grid.
+   Soft surfaces in warm greys (charcoal in the dark palette): cards and buttons are raised
+   by a light and a dark shadow, the selected tab, inputs and tracks are pressed in. The
+   album covers carry the colour; the UI's own colour is the blue of the toggle switches. */
+
+:root {
+  --bg: #e7e4df; --bg-top: #efede9;  /* page: a soft light falling from the top */
+  --raise: linear-gradient(145deg, #f1eeea, #dfdbd5);  /* raised surfaces */
+  --well: #dedad4;  /* pressed-in surfaces: tracks, inputs, the selected tab */
+  --surface: #dcd8d2;  /* flat fills: empty covers, placeholders */
+  --fg: #2d2a26; --muted: #7d776f; --line: rgb(45 42 38 / 10%);
+  --on-fg: #f3f0eb;  /* text and icons on filled (--fg) controls */
+  --switch: #009dff;  /* toggle switches only */
+  --err: #c0392b;  /* error messages: they must stand out */
+  --sh-out: 6px 6px 16px rgb(110 98 84 / 28%), -6px -6px 16px rgb(255 255 255 / 75%);
+  --sh-out-sm: 3px 3px 8px rgb(110 98 84 / 28%), -3px -3px 8px rgb(255 255 255 / 75%);
+  --sh-in: inset 3px 3px 7px rgb(110 98 84 / 26%), inset -3px -3px 7px rgb(255 255 255 / 70%);
+  --cover-shadow: 6px 8px 18px rgb(70 60 50 / 30%), -4px -4px 12px rgb(255 255 255 / 60%);
+  --radius: 22px; --cover-radius: 16px;
+  --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1d1c1b; --bg-top: #2a2927;
+    --raise: linear-gradient(145deg, #2d2c2a, #222120);
+    --well: #1a1918; --surface: #252423;
+    --fg: #ddd7cd; --muted: #8f897f; --line: rgb(221 215 205 / 8%);
+    --on-fg: #1d1c1b; --err: #ff7b6b;
+    --sh-out: 7px 7px 18px rgb(0 0 0 / 55%), -5px -5px 14px rgb(255 255 255 / 4%);
+    --sh-out-sm: 4px 4px 10px rgb(0 0 0 / 50%), -3px -3px 8px rgb(255 255 255 / 4%);
+    --sh-in: inset 3px 3px 8px rgb(0 0 0 / 55%), inset -2px -2px 6px rgb(255 255 255 / 4%);
+    --cover-shadow: 8px 10px 24px rgb(0 0 0 / 60%), -4px -4px 12px rgb(255 255 255 / 3%);
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--bg); }
+body {
+  margin: 0; min-height: 100vh; color: var(--fg);
+  background: radial-gradient(120% 60% at 50% 0%, var(--bg-top), var(--bg)) fixed, var(--bg);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select { font: inherit; color: inherit; }
+button, label.switch, input[type=range] { touch-action: manipulation; }
+button:focus-visible, select:focus-visible {
+  outline: 2px solid var(--muted); outline-offset: 3px;
+}
+[hidden] { display: none !important; }
+
+.icon-btn {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 10px;
+  background: transparent; color: var(--fg); cursor: pointer;
+}
+.icon-btn svg { width: 100%; height: 100%; fill: currentColor; }
+.icon-btn:active { box-shadow: var(--sh-in); }
+
+/* -- main: no header; the tabs say where you are */
+main {
+  max-width: 980px; margin: 0 auto;
+  /* Room at the bottom for the player bar and the tab bar floating above the content. */
+  padding: calc(24px + var(--safe-top)) calc(16px + var(--safe-right))
+           calc(260px + var(--safe-bottom)) calc(16px + var(--safe-left));
+}
+.banner { margin: 0 0 12px; font-size: 14px; white-space: pre-line; }
+.err { color: var(--err); }
+.good { color: var(--fg); font-weight: 600; }
+.empty { color: var(--muted); }
+
+/* -- speakers */
+.speakers {
+  display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}
+.spk {
+  background: var(--raise); border-radius: var(--radius); box-shadow: var(--sh-out);
+  padding: 16px 18px; display: grid; gap: 12px;
+  -webkit-user-select: none; user-select: none; transition: box-shadow .25s;
+}
+.spk-head { display: flex; align-items: center; gap: 12px; }
+.spk-title { flex: 1; min-width: 0; }
+.spk .name { font-size: 17px; font-weight: 650; overflow-wrap: anywhere; }
+.spk .meta { font-size: 13px; color: var(--muted); }
+/* Off: pressed into the page, so the playing ones stand out. */
+.spk.off { background: transparent; box-shadow: var(--sh-in); }
+.spk.off .name { color: var(--muted); }
+.spk-volume { display: flex; align-items: center; gap: 10px; }
+.spk-volume svg { width: 20px; height: 20px; flex: none; fill: var(--muted); }
+.vol {
+  min-width: 3ch; text-align: right; font-size: 14px; color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.spk.off .spk-volume { opacity: .4; }
+
+/* iOS-style switch, 51x31 like the system one: the one place with colour */
+.switch { position: relative; flex: none; width: 51px; height: 31px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.switch span {
+  position: absolute; inset: 0; border-radius: 16px; background: var(--well);
+  box-shadow: var(--sh-in); pointer-events: none; transition: background .2s;
+}
+.switch span::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 27px; height: 27px;
+  border-radius: 50%; background: var(--raise); box-shadow: var(--sh-out-sm);
+  transition: transform .2s;
+}
+.switch input:checked + span {
+  background: var(--switch); box-shadow: inset 2px 2px 5px rgb(0 0 0 / 25%);
+}
+.switch input:checked + span::after { background: #fff; transform: translateX(20px); }
+.switch input:focus-visible + span { outline: 2px solid var(--muted); outline-offset: 3px; }
+
+/* Volume slider: a pressed-in track, filled in a soft grey, with a raised knob */
+input[type=range] {
+  flex: 1; min-width: 0; height: 32px; margin: 0; background: transparent;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+input[type=range]::-webkit-slider-runnable-track {
+  height: 6px; border-radius: 3px; box-shadow: var(--sh-in);
+  background: linear-gradient(to right, var(--muted) var(--fill, 50%), var(--well) 0);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 24px; height: 24px; margin-top: -9px; border-radius: 50%;
+  background: var(--raise); border: 0; box-shadow: var(--sh-out-sm);
+}
+input[type=range]::-moz-range-track {
+  height: 6px; border-radius: 3px; background: var(--well); box-shadow: var(--sh-in);
+}
+input[type=range]::-moz-range-progress {
+  height: 6px; border-radius: 3px; background: var(--muted);
+}
+input[type=range]::-moz-range-thumb {
+  width: 24px; height: 24px; border-radius: 50%; background: var(--raise); border: 0;
+  box-shadow: var(--sh-out-sm);
+}
+input[type=range]:disabled { opacity: .4; }
+
+.pin .note { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.pin .note.ask { color: var(--fg); font-weight: 600; }
+.pin .note.err { color: var(--err); }
+
+/* -- form controls: fields pressed in, buttons raised */
+.row { display: flex; gap: 10px; }
+.row.wrap { flex-wrap: wrap; }
+.row > input { flex: 1; min-width: 0; }
+input[type=text], select {
+  /* 16px or more: iOS zooms into smaller fields on focus */
+  font-size: 16px; padding: 12px 14px; border: 0; border-radius: 14px;
+  background: var(--well); box-shadow: var(--sh-in);
+}
+/* Safari draws its own flat select: replace it, with a chevron drawn in the muted colour. */
+select {
+  -webkit-appearance: none; appearance: none; padding-right: 38px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+                    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 20px center, right 14px center;
+  background-size: 6px 6px; background-repeat: no-repeat;
+}
+input[type=text]::placeholder { color: var(--muted); }
+input[type=text]:focus, select:focus { outline: 2px solid var(--muted); outline-offset: 1px; }
+.row button, .text-btn {
+  font-weight: 600; padding: 12px 18px; border: 0; border-radius: 14px;
+  background: var(--raise); box-shadow: var(--sh-out-sm); cursor: pointer;
+}
+.row button:active, .text-btn:active { box-shadow: var(--sh-in); }
+/* Primary: raised like the others, set apart by bolder text instead of a hard fill. */
+button.primary {
+  background: var(--raise); color: var(--fg); font-weight: 750; box-shadow: var(--sh-out-sm);
+}
+button.primary:active { box-shadow: var(--sh-in); }
+button:disabled { opacity: .4; cursor: default; }
+
+/* -- settings tab: the groups at a readable width, centred on wide screens */
+.settings { max-width: 640px; margin: 0 auto; }
+.settings > .group:first-child { margin-top: 0; }
+
+/* -- dialogs (add / edit record): bottom sheet on phones, centred panel on wider screens */
+dialog {
+  width: 100%; max-width: 560px; max-height: 92vh; margin: auto auto 0; padding: 0;
+  border: 0; border-radius: 28px 28px 0 0; background: var(--bg); color: var(--fg);
+  box-shadow: var(--sh-out); overflow: auto; overscroll-behavior: contain;
+}
+dialog[open] { animation: rise .22s ease-out; }
+dialog::backdrop {
+  background: rgb(20 18 16 / 45%);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+@keyframes rise { from { transform: translateY(24px); opacity: .6; } }
+@media (min-width: 640px) {
+  dialog { margin: auto; border-radius: 28px; max-height: 85vh; }
+}
+.sheet { padding: 6px 20px calc(24px + var(--safe-bottom)); }
+.sheet-head {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center;
+  justify-content: space-between; padding: 16px 0 12px; background: var(--bg);
+}
+.sheet-head h2 { font-size: 22px; font-weight: 750; letter-spacing: -.01em; margin: 0; }
+.text-btn { padding: 10px 16px; border-radius: 22px; }
+.group {
+  background: var(--raise); border-radius: var(--radius); box-shadow: var(--sh-out);
+  padding: 16px 18px; margin-top: 20px;
+}
+.group h3 {
+  margin: 0 0 12px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .12em; color: var(--muted);
+}
+.hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; white-space: pre-line; }
+.hint.err { color: var(--err); }
+.hint.good { color: var(--fg); }
+.facts {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px;
+  margin: 14px 0 0;
+}
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.commits { margin: 8px 0 12px; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.commits:empty { display: none; }
+.group .row.wrap { margin-top: 14px; }
+
+/* Speakers in the settings: name + "shown" switch */
+.vis-row {
+  display: flex; align-items: center; gap: 12px; padding: 8px 0; min-height: 44px;
+  border-top: 1px solid var(--line); cursor: pointer;
+}
+.vis-row:first-child { border-top: 0; padding-top: 0; }
+.vis-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.vis-row.hidden-spk .vis-name { color: var(--muted); }
+
+/* -- player bar: a raised card floating above the bottom edge */
+.player {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none;
+  padding: 28px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom))
+           calc(14px + var(--safe-left));
+  /* Content scrolling under the bar fades into the page instead of ending at an edge. */
+  background: linear-gradient(to bottom, transparent, var(--bg) 44px);
+}
+.player-card {
+  pointer-events: auto; max-width: 640px; margin: 0 auto; padding: 12px 16px 6px;
+  display: grid; gap: 6px; border-radius: 26px; background: var(--raise);
+  box-shadow: var(--sh-out); -webkit-user-select: none; user-select: none;
+}
+.player-top, .player-volume { min-width: 0; }  /* long titles shrink instead of pushing */
+.player-top { display: flex; align-items: center; gap: 12px; }
+.pl-cover {
+  flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover;
+  background: var(--surface); box-shadow: var(--sh-out-sm);
+}
+.player-info { flex: 1; min-width: 0; }
+.player-source { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.source-name {
+  min-width: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player-state {
+  font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.player.idle .source-name { color: var(--muted); }
+.badge {
+  flex: none; font-size: 10px; font-weight: 800; letter-spacing: .08em;
+  text-transform: uppercase; padding: 2px 6px; border: 1.5px solid currentColor;
+  border-radius: 6px; color: var(--muted);
+}
+.play-btn {
+  flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%; padding: 14px;
+  background: var(--raise); color: var(--fg); box-shadow: var(--sh-out-sm); cursor: pointer;
+}
+.play-btn:active { box-shadow: var(--sh-in); }
+.play-btn svg { width: 100%; height: 100%; fill: currentColor; }
+.play-btn:disabled { color: var(--muted); box-shadow: var(--sh-in); opacity: 1; }
+.stop-btn {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 12px;
+  background: transparent; color: var(--fg); cursor: pointer;
+}
+.stop-btn svg { width: 100%; height: 100%; fill: currentColor; }
+.stop-btn:active { box-shadow: var(--sh-in); }
+.stop-btn:disabled { color: var(--muted); opacity: .4; cursor: default; }
+.player-volume { display: flex; align-items: center; gap: 10px; }
+.player-volume svg { width: 20px; height: 20px; flex: none; fill: var(--muted); }
+
+/* -- tab bar under the player: the selected tab is pressed in */
+.tabs {
+  pointer-events: auto; max-width: 640px; margin: 14px auto 0; padding: 6px;
+  display: flex; gap: 6px; border-radius: 26px; background: var(--raise);
+  box-shadow: var(--sh-out);
+}
+.tab {
+  flex: 1; min-height: 50px; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 2px; border: 0; border-radius: 20px; padding: 4px;
+  background: transparent; color: var(--muted); font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: box-shadow .2s, color .2s;
+}
+.tab svg { width: 24px; height: 24px; fill: currentColor; }
+.tab.active { background: var(--well); color: var(--fg); box-shadow: var(--sh-in); }
+.tab:focus-visible { outline-offset: -2px; }
+
+/* -- records: a shelf of covers, the text centred beneath them */
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 24px;
+}
+.panel-note { margin: 0; font-size: 14px; color: var(--muted); }
+button.pill {
+  flex: none; min-height: 44px; padding: 10px 20px; border: 0; border-radius: 22px;
+  font-weight: 600; cursor: pointer;
+}
+.records {
+  /* Two columns on a phone, covers of at least 210 px on wider screens. */
+  display: grid; gap: 30px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, calc(50% - 10px)), 1fr));
+}
+.rec { position: relative; min-width: 0; -webkit-user-select: none; user-select: none; }
+.rec-pick {
+  display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer;
+  border-radius: var(--cover-radius);
+}
+.rec-art {
+  position: relative; display: block; aspect-ratio: 1; overflow: hidden;
+  border-radius: var(--cover-radius); background: var(--surface);
+  box-shadow: var(--cover-shadow); transition: transform .2s;
+}
+.rec-pick:active .rec-art { transform: scale(.97); }
+.rec-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* The record on the turntable: set in a pressed-in tray, with a label on the cover. */
+.rec.current .rec-pick {
+  width: calc(100% + 16px); margin: -8px; padding: 8px; background: var(--well);
+  border-radius: calc(var(--cover-radius) + 8px); box-shadow: var(--sh-in);
+}
+.rec.current .rec-art { box-shadow: var(--sh-out-sm); }
+.rec-badge {
+  position: absolute; left: 8px; bottom: 8px; border: 0; padding: 4px 8px; border-radius: 8px;
+  background: var(--fg); color: var(--on-fg); opacity: .92;
+}
+.rec-text { padding: 12px 4px 0; text-align: center; }
+.rec-title, .rec-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rec-title { font-size: 15px; font-weight: 650; }
+.rec-artist { font-size: 13px; color: var(--muted); }
+.rec-edit {
+  position: absolute; top: 8px; right: 8px; padding: 11px; background: var(--raise);
+  box-shadow: var(--sh-out-sm); transition: opacity .15s;
+}
+/* With a mouse the edit button shows only while pointing at the record (or tabbing to it);
+   a touch screen has no hover, so there it stays visible. */
+@media (hover: hover) {
+  .rec-edit { opacity: 0; }
+  .rec:hover .rec-edit, .rec:focus-within .rec-edit { opacity: 1; }
+}
+
+/* No cover: a plain record (disc with a label hole). */
+.no-cover { position: relative; display: block; width: 100%; height: 100%; }
+.no-cover::before, .no-cover::after { content: ""; position: absolute; border-radius: 50%; }
+.no-cover::before { inset: 14%; background: var(--fg); opacity: .12; }
+.no-cover::after { inset: 43%; background: var(--surface); }
+
+/* -- add / edit dialogs */
+.search { display: grid; gap: 10px; }
+.search .row { flex-wrap: wrap; }
+select { flex: 1; min-width: 0; }
+.results { list-style: none; margin: 16px 0 0; padding: 0; }
+.result {
+  display: flex; align-items: center; gap: 14px; padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.result:first-child { border-top: 0; }
+.result-art {
+  flex: none; width: 64px; height: 64px; border-radius: 12px; overflow: hidden;
+  background: var(--surface); box-shadow: var(--sh-out-sm);
+}
+.result-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.result-text { flex: 1; min-width: 0; }
+.result-title { font-weight: 650; overflow-wrap: anywhere; }
+.result-meta { font-size: 13px; color: var(--muted); }
+.result-add {
+  flex: none; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 22px;
+  font-weight: 600; cursor: pointer;
+}
+.link-btn {
+  border: 0; padding: 0; background: none; font: inherit; color: var(--fg);
+  text-decoration: underline; cursor: pointer;
+}
+.edit-cover {
+  width: min(280px, 75%); aspect-ratio: 1; margin: 12px auto 8px;
+  border-radius: var(--cover-radius); overflow: hidden; background: var(--surface);
+  box-shadow: var(--cover-shadow);
+}
+.edit-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.file-btn {
+  position: relative; display: inline-flex; align-items: center; min-height: 44px;
+  padding: 12px 18px; border: 0; border-radius: 14px; background: var(--raise);
+  box-shadow: var(--sh-out-sm); font-weight: 600; cursor: pointer;
+}
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 2px solid var(--muted); outline-offset: 3px; }
+.danger-row { margin-top: 20px; }
+.danger-row .danger { color: var(--err); }

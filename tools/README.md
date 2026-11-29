@@ -2,6 +2,13 @@
 
 Never installed on the server.
 
+## dev.sh
+
+`make dev` starts the local OwnTone (`owntone-mac/run.sh`) in the background, waits until its
+API answers, then runs `wormhole web` in the foreground. Ctrl+C stops both. OwnTone's console
+output goes to `.local/owntone/var/owntone.out` (its log stays in `owntone.log`). If an OwnTone
+already answers on `OWNTONE_URL`, it is used and left running.
+
 ## fake_turntable/
 
 Stand-in for the Pro-Ject T2 W (STRATEGY.md §2). Standard library only; needs `ffmpeg`.
@@ -30,8 +37,9 @@ The values above are reasonable defaults, to be compared once the device is here
 
 ## make_icons.py
 
-Renders every icon from the two masters `src/wormhole/frontend/icons/wormhole-dark.svg` and
+Renders every icon from the two masters `ui/public/icons/wormhole-dark.svg` and
 `wormhole-light.svg` with macOS's `sips`: favicons (light/dark PNG + `favicon.ico`), the Home
 Screen and manifest icons, the UPnP renderer icons (48/120/256) and the 2160x2160
 `now-playing.jpg` that OwnTone shows on AirPlay screens. Re-run after changing a master:
-`python3 tools/make_icons.py`.
+`python3 tools/make_icons.py`, then `make ui` (the build copies `ui/public/` into
+`src/wormhole/frontend/`).

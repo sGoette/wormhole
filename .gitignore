@@ -8,3 +8,4 @@ tools/media/*
 .claude/settings.local.json
 .local/
 RESULTS.md
+ui/node_modules/

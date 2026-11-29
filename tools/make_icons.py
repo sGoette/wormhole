@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Render every icon and artwork file from the two SVG masters in src/wormhole/frontend/icons/.
+"""Render every icon and artwork file from the two SVG masters in ui/public/icons/
+(run `make ui` afterwards: the build copies them into src/wormhole/frontend/icons/).
 
 Mac only: uses macOS's `sips` to rasterize the SVGs. The server just serves the results.
 Re-run after changing a master: python3 tools/make_icons.py
@@ -12,8 +13,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-FRONTEND = Path(__file__).resolve().parents[1] / "src" / "wormhole" / "frontend"
-ICONS = FRONTEND / "icons"
+ICONS = Path(__file__).resolve().parents[1] / "ui" / "public" / "icons"
 DARK, LIGHT = ICONS / "wormhole-dark.svg", ICONS / "wormhole-light.svg"
 
 # (master, output file in icons/, size in px, transparent). iOS has no theme-dependent Home
@@ -29,8 +29,6 @@ PNGS = [
     (DARK, "apple-touch-icon.png", 180, False),  # iOS rounds the corners itself
     (DARK, "icon-192.png", 192, False),  # web manifest
     (DARK, "icon-512.png", 512, False),
-    (LIGHT, "logo-light-128.png", 128, True),  # web UI header (shown in greyscale)
-    (DARK, "logo-dark-128.png", 128, True),
     (DARK, "renderer-48.png", 48, True),  # UPnP <iconList> (renderer.py)
     (DARK, "renderer-120.png", 120, True),
     (DARK, "renderer-256.png", 256, True),
@@ -42,7 +40,7 @@ BACKGROUND = re.compile(r'<rect width="1024" height="1024" fill="[^"]*"/>')
 # (records.AIRPLAY_PX, RESULTS.md 2026-11-28).
 ARTWORK = (DARK, "now-playing.jpg", 600, 92)
 # Browsers ask for /favicon.ico; it doesn't know the theme, so it keeps its background.
-FAVICON_ICO = (DARK, FRONTEND / "favicon.ico", (16, 32, 48))
+FAVICON_ICO = (DARK, ICONS.parent / "favicon.ico", (16, 32, 48))
 
 
 def sips(src: Path, out: Path, size: int, fmt: str = "png", quality: int = 0) -> None:

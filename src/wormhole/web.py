@@ -446,7 +446,7 @@ class App:
 
 
 def routes(app: App) -> Router:
-    """Every endpoint the frontend uses (src/wormhole/frontend/js/)."""
+    """Every endpoint the frontend uses (ui/src/, built into src/wormhole/frontend/)."""
     r = Router()
     r.add("GET", "/api/state", lambda req: app.state())
     r.add("PUT", "/api/outputs/{id}",

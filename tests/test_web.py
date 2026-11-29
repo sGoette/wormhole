@@ -20,7 +20,7 @@ from wormhole import config, covers, feed, web
 from wormhole.pipemeta import MetadataPipe
 from wormhole.config import ROOT
 
-JS = web.FRONTEND / "js"
+UI_SRC = ROOT / "ui" / "src"  # the frontend sources (React + TypeScript)
 
 
 class FakeFeeder:
@@ -136,16 +136,16 @@ class WebTest(WebBase):
     def test_frontend_sends_pin_only_via_pair(self):
         # Regression: a leftover "Send PIN" handler overwrote the Pair handler and still
         # sent PUT {pin}, which the server refuses.
-        code = (JS / "speakers.js").read_text()
-        pin_calls = [line for line in code.splitlines() if "{pin:" in line]
+        code = (UI_SRC / "components" / "Speakers.tsx").read_text()
+        pin_calls = [line for line in code.splitlines()
+                     if "call(" in line and re.search(r"\{ ?pin[ :}]", line)]
         self.assertEqual(len(pin_calls), 1, pin_calls)
         self.assertIn("/pair`", pin_calls[0])
-        self.assertEqual(code.count("pinForm.onsubmit"), 1)
 
     def test_every_api_path_in_the_frontend_has_a_route(self):
         router = web.routes(self.app)
         paths = set()
-        for path in JS.glob("*.js"):
+        for path in UI_SRC.rglob("*.ts*"):
             paths |= set(re.findall(r'[`"](/api/[^`"]*)[`"]', path.read_text()))
         self.assertGreaterEqual(len(paths), 6)
         for path in paths:
@@ -157,7 +157,7 @@ class WebTest(WebBase):
     def test_page_and_assets_served(self):
         with urllib.request.urlopen(self.base + "/", timeout=3) as resp:
             self.assertIn(b"<title>Wormhole</title>", resp.read())
-        for path in ("/css/style.css", "/js/main.js", "/js/api.js"):
+        for path in ("/assets/app.css", "/assets/app.js", "/icons/renderer-48.png"):
             with urllib.request.urlopen(self.base + path, timeout=3) as resp:
                 self.assertEqual(resp.status, 200)
 
@@ -363,10 +363,7 @@ class WebTest(WebBase):
         self.assertGreaterEqual(len(icons), 5)
         signatures = {".png": b"\x89PNG\r\n\x1a\n", ".ico": b"\x00\x00\x01\x00",
                       ".svg": b"<svg "}
-        # header icon: dark and light version
-        logos = re.findall(r'<(?:source srcset|img src)="(/icons/logo-[^"]+\.png)"', page)
-        self.assertEqual(len(logos), 2)
-        for src in icons + logos:
+        for src in icons:
             sig = signatures[src[src.rindex("."):]]
             with urllib.request.urlopen(self.base + src, timeout=3) as resp:
                 self.assertEqual(resp.read(len(sig)), sig, src)

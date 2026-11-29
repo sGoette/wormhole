@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Wormhole</title>
+  <!-- Home Screen web app (iPhone: Share > Add to Home Screen) -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Wormhole">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="theme-color" content="#e7e4df" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1d1c1b" media="(prefers-color-scheme: dark)">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <!-- iOS has no dark/light variant for web app icons: the dark one is used -->
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-light-32.png"
+        media="(prefers-color-scheme: light)">
+  <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-dark-32.png"
+        media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <script type="module" src="/src/main.tsx"></script>
+</head>
+<body>
+<div id="root"></div>
+</body>
+</html>

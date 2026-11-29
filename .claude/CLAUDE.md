@@ -40,7 +40,8 @@ working on it. Test outcomes go in [../RESULTS.md](../RESULTS.md).
 | `src/wormhole/settings.py` | Mac + server | Settings changed in the web UI (renderer name, hidden speakers), JSON in `SETTINGS_FILE`; wins over the env file. |
 | `src/wormhole/update.py` | Mac + server | git-based updates: check / fast-forward / rollback (`wormhole update`, web UI). |
 | `src/wormhole/web.py` | Mac + server | `wormhole web`: the JSON API (`routes()`), serves `frontend/`; starts/renames the renderer; re-execs itself after updates. |
-| `src/wormhole/frontend/` | browser | Web UI (Home Screen web app): `index.html`, `manifest.webmanifest`, `favicon.ico`, `css/style.css`, `icons/` (masters `wormhole-dark.svg` / `wormhole-light.svg` plus the files rendered from them: favicons, header logos, Home Screen, renderer icons, `now-playing.jpg`), `js/` (ES modules: `api`, `tabs`, `speakers`, `records`, `player`, `settings`, `software`, `main`). |
+| `ui/` | Mac | Web UI sources (React + TypeScript, Vite): `index.html`, `src/` (`main.tsx`, `App.tsx` with the tabs, `api.ts` (`call`, `get`), `types.ts` (API shapes), `hooks.ts` (polling, volume sliders), `app-context.ts` (`refresh`, `flash`), `style.css`, `components/` one per part: `PlayerBar`, `Speakers`, `Records`, `RecordDialogs`, `Settings`, `Software`, `controls`, `icons`), `public/` (copied as is: `manifest.webmanifest`, `favicon.ico`, `icons/` with the masters `wormhole-dark.svg` / `wormhole-light.svg` and the files rendered from them: favicons, Home Screen, renderer icons, `now-playing.jpg`), `fingerprint.ts`. `node_modules/` git-ignored. |
+| `src/wormhole/frontend/` | browser | The built UI (`make ui`), committed and served as it is: `index.html`, `assets/app.js`, `assets/app.css`, the files from `ui/public/`, `build.json` (source fingerprint). Never edit by hand. |
 | `bin/wormhole` | Mac + server | POSIX sh launcher; sets `PYTHONPATH`; config `$WORMHOLE_ENV` → `/etc/wormhole/wormhole.env` → `config/local.env`. |
 | `config/local.env` | Mac | Mac settings. |
 | `config/owntone.conf.in` | both | OwnTone config template (HomePod User-Agent fix, pipe settings, local audio off). |
@@ -51,11 +52,11 @@ working on it. Test outcomes go in [../RESULTS.md](../RESULTS.md).
 | `tools/` | Mac | Test stand-ins. Never on the server. Usage in `tools/README.md`. |
 | `tools/fake_turntable/` | Mac | T2 W stand-in: `fake_turntable.py` (live MP3/FLAC stream + UPnP control) + `frontend/` (its web UI). |
 | `tools/media/` | Mac | Test audio for the fake turntable (audio files git-ignored). |
-| `tools/make_icons.py` | Mac | Renders all icons and the AirPlay artwork from the two SVG masters with `sips` (re-run after changing a master). |
+| `tools/dev.sh` | Mac | `make dev`: local OwnTone in the background + `wormhole web`; Ctrl+C stops both. |
+| `tools/make_icons.py` | Mac | Renders all icons and the AirPlay artwork from the two SVG masters in `ui/public/icons/` with `sips` (re-run after changing a master, then `make ui`). |
 | `tools/owntone-mac/` | Mac | Build (`build.sh`) and `run.sh` for OwnTone 29.4 on the Mac. |
 | `.local/` | Mac | Git-ignored build output + runtime data (`.local/owntone/`: binary, db, log, pipe). |
 | `tests/` | Mac | `unittest` tests, `test_*.py`. |
-| `design/explorations/` | Mac | Icon design rounds (SVG variants, `preview.html`, generator scripts). Not used by the app. |
 | `BACKLOG.md` | — | Features decided for later: why, agreed approach, what it touches. |
 | `RESULTS.md` | Mac | Test log. Git-ignored: it holds device names, IDs and LAN addresses. |
 | `results/` | Mac | Raw logs referenced from `RESULTS.md` (git-ignored). |
@@ -91,23 +92,29 @@ When adding a directory or a new kind of file, update this table and the README 
 - HTTP endpoints are declared in `web.routes()`; a route handler returns data (sent as JSON),
   `None` (`{"ok": true}`) or a `Response`, and raises `ValueError` / `HTTPError` for errors.
 
-### Frontend (`src/wormhole/frontend/`, `tools/fake_turntable/frontend/`)
-- Plain HTML, CSS and JavaScript: no build step, no frameworks, no CDN (the server has no
-  internet guarantee and the UI must work offline on the LAN).
-- wormhole's JS is ES modules, one per part of the page, sharing `js/api.js` (`call`, `get`,
-  `flash`). The page has tabs (Speakers, Records, Settings) under the player bar (record or
-  source, play/pause/stop, master volume); anything else goes in the Settings tab.
-  API calls only through `call()`; every `/api/...` path used must exist in `web.routes()`
-  (a test checks this).
-- Markup in `index.html` (repeated rows as `<template>`), styles in CSS (no inline `style=`).
-- 2-space indent, double quotes, semicolons, lines ≤ 100 chars; `textContent`, not
-  `innerHTML`, for anything that comes from the API or a device.
+### Frontend (`ui/`)
+- React + TypeScript (strict), built with Vite on the Mac: `make ui` writes
+  `src/wormhole/frontend/`, which is committed with the sources (the server has no Node and no
+  internet guarantee; it serves the build as it is, offline on the LAN). A test fails when
+  `ui/` changed without a rebuild (`build.json` fingerprint). No CDN; npm packages only with
+  the user's agreement, versions pinned (`--save-exact`, `package-lock.json`).
+- One component file per part of the page in `ui/src/components/`. The page has tabs
+  (Speakers, Records, Settings) under the player bar (record or source, play/pause/stop,
+  master volume); anything else goes in the Settings tab. `App` polls `/api/state` and passes
+  it down; actions call `refresh()` / `flash()` from `useApp()`.
+- API calls only through `call()` / `get()` in `api.ts`, typed with `types.ts`; every
+  `/api/...` path used must exist in `web.routes()` (a test checks `ui/src`).
+- Styles in `style.css` with class names, no inline `style=` (exception: CSS variables such as
+  the slider's `--fill`). Never `dangerouslySetInnerHTML`.
+- 2-space indent, double quotes, semicolons, lines ≤ 100 chars. `make ui` runs `tsc` first.
+- `tools/fake_turntable/frontend/` stays plain HTML, CSS and JavaScript (no build).
 - Phone first (Home Screen app on iPhone): touch targets ≥ 44 px, inputs ≥ 16 px font (else
   iOS zooms), safe-area insets, light and dark palette; check at 390 px and at desktop width.
-- Black and white, so the album covers carry the colour: white/black page, filled controls in
-  `--fg` with `--on-fg` on them (inverted in dark mode), outlines in `--fg`. The only UI colour
-  is `--switch` (#009dff, the logo's blue) on toggle switches; `--err` for error text. The
-  player bar is tinted by the playing cover (blurred). The header logo is shown in greyscale.
+- Soft, warm greys (charcoal in dark mode), so the album covers carry the colour: no page
+  header; cards, buttons and the player bar are raised (`--raise`, `--sh-out`), the selected
+  tab, inputs, tracks and switched-off speakers are pressed in (`--well`, `--sh-in`). Colours
+  and shadows only through the tokens in `:root`. The only UI colour is `--switch` (#009dff,
+  the logo's blue) on toggle switches; `--err` for error text.
 
 ### Shell (`bin/`, `server/`, `scripts/`, `tools/owntone-mac/`)
 - POSIX `#!/bin/sh`: must run with Debian's `dash` and macOS `sh`. No bashisms (`[[ ]]`,
@@ -131,7 +138,8 @@ When adding a directory or a new kind of file, update this table and the README 
 ```bash
 make test | make run ARGS="info"
 make turntable [TT_ARGS="--list"] | make web | make feed INPUT=…
-make owntone-build | make owntone-run
+make owntone-build | make owntone-run | make dev   # dev = OwnTone + web together
+make ui | make ui-dev   # build the web UI (commit the result) | live reload on :5173
 bin/wormhole owntone outputs | select NAME... [--volume N] | status | stop | pin NAME PIN
 bin/wormhole update check | apply | rollback
 bin/wormhole records list | search ALBUM [--artist A] [--source itunes]
