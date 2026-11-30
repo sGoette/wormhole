@@ -65,3 +65,12 @@ export const GearIcon = () => (
       c.23.09.49 0 .61-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65Z" />
   </Svg>
 );
+
+export const NowPlayingIcon = () => (
+  <Svg>
+    <rect x="3" y="10" width="3.5" height="10" rx="1.5" />
+    <rect x="8.5" y="4" width="3.5" height="16" rx="1.5" />
+    <rect x="14" y="7" width="3.5" height="13" rx="1.5" />
+    <rect x="19.5" y="12" width="2.5" height="8" rx="1.25" />
+  </Svg>
+);

@@ -17,6 +17,7 @@
   --sh-in: inset 3px 3px 7px rgb(110 98 84 / 26%), inset -3px -3px 7px rgb(255 255 255 / 70%);
   --cover-shadow: 6px 8px 18px rgb(70 60 50 / 30%), -4px -4px 12px rgb(255 255 255 / 60%);
   --radius: 22px; --cover-radius: 16px;
+  --dock: 104px;  /* height kept free for the tab bar at the bottom */
   --safe-top: env(safe-area-inset-top, 0px); --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px); --safe-right: env(safe-area-inset-right, 0px);
   color-scheme: light;
@@ -51,6 +52,16 @@ button:focus-visible, select:focus-visible {
 }
 [hidden] { display: none !important; }
 
+/* Pressing: raised controls sink in and give a little, quickly enough to feel direct. */
+button, .file-btn {
+  transition: box-shadow .16s ease, transform .16s ease, opacity .16s ease, color .16s ease;
+}
+button:not(:disabled):active, .file-btn:active { transform: scale(.96); }
+.tab:not(:disabled):active, .rec-pick:active, .link-btn:active { transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
 .icon-btn {
   flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 10px;
   background: transparent; color: var(--fg); cursor: pointer;
@@ -61,9 +72,9 @@ button:focus-visible, select:focus-visible {
 /* -- main: no header; the tabs say where you are */
 main {
   max-width: 980px; margin: 0 auto;
-  /* Room at the bottom for the player bar and the tab bar floating above the content. */
+  /* Room at the bottom for the tab bar floating above the content. */
   padding: calc(24px + var(--safe-top)) calc(16px + var(--safe-right))
-           calc(260px + var(--safe-bottom)) calc(16px + var(--safe-left));
+           calc(var(--dock) + var(--safe-bottom)) calc(16px + var(--safe-left));
 }
 .banner { margin: 0 0 12px; font-size: 14px; white-space: pre-line; }
 .err { color: var(--err); }
@@ -228,61 +239,76 @@ dialog::backdrop {
 .vis-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .vis-row.hidden-spk .vis-name { color: var(--muted); }
 
-/* -- player bar: a raised card floating above the bottom edge */
-.player {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none;
-  padding: 28px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom))
-           calc(14px + var(--safe-left));
-  /* Content scrolling under the bar fades into the page instead of ending at an edge. */
-  background: linear-gradient(to bottom, transparent, var(--bg) 44px);
+/* -- player tab: the cover as large as the screen allows, then text, controls, volume */
+.player-panel { display: flex; }
+.np {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 24px; max-width: 460px; margin: 0 auto; -webkit-user-select: none; user-select: none;
+  /* The screen's height minus main's padding (top, and the tab bar below). */
+  min-height: calc(100svh - 24px - var(--safe-top) - var(--dock) - var(--safe-bottom));
 }
-.player-card {
-  pointer-events: auto; max-width: 640px; margin: 0 auto; padding: 12px 16px 6px;
-  display: grid; gap: 6px; border-radius: 26px; background: var(--raise);
-  box-shadow: var(--sh-out); -webkit-user-select: none; user-select: none;
+.np-art { position: relative; width: min(100%, 46svh, 440px); aspect-ratio: 1; }
+/* The cover again, blurred, underneath: a glow in its colours on the soft page. */
+.np-glow {
+  position: absolute; inset: 8% 6% 0; width: 88%; height: 92%; object-fit: cover;
+  filter: blur(36px) saturate(1.5); opacity: .55; transform: translateY(6%);
 }
-.player-top, .player-volume { min-width: 0; }  /* long titles shrink instead of pushing */
-.player-top { display: flex; align-items: center; gap: 12px; }
-.pl-cover {
-  flex: none; width: 56px; height: 56px; border-radius: 12px; object-fit: cover;
-  background: var(--surface); box-shadow: var(--sh-out-sm);
+.np-cover {
+  position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 24px;
+  background: var(--surface); box-shadow: var(--cover-shadow);
 }
-.player-info { flex: 1; min-width: 0; }
-.player-source { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.source-name {
-  min-width: 0; font-size: 17px; font-weight: 700; white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis;
+.np-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.np-text { width: 100%; min-width: 0; text-align: center; }
+.np-title {
+  margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.01em; line-height: 1.2;
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
 }
-.player-state {
-  font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden;
-  text-overflow: ellipsis;
+.np.idle .np-title { color: var(--muted); }
+.np-artist { margin: 6px 0 0; font-size: 17px; color: var(--muted); }
+.np-state {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin: 12px 0 0;
+  font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em;
+  color: var(--muted);
 }
-.player.idle .source-name { color: var(--muted); }
+.np-choose { min-height: 44px; margin-top: 6px; font-size: 15px; }
 .badge {
   flex: none; font-size: 10px; font-weight: 800; letter-spacing: .08em;
   text-transform: uppercase; padding: 2px 6px; border: 1.5px solid currentColor;
   border-radius: 6px; color: var(--muted);
 }
-.play-btn {
-  flex: none; width: 52px; height: 52px; border: 0; border-radius: 50%; padding: 14px;
-  background: var(--raise); color: var(--fg); box-shadow: var(--sh-out-sm); cursor: pointer;
+/* Play in the middle, Stop to its left. */
+.np-controls {
+  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px;
+  width: 100%;
 }
-.play-btn:active { box-shadow: var(--sh-in); }
-.play-btn svg { width: 100%; height: 100%; fill: currentColor; }
-.play-btn:disabled { color: var(--muted); box-shadow: var(--sh-in); opacity: 1; }
-.stop-btn {
-  flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; padding: 12px;
-  background: transparent; color: var(--fg); cursor: pointer;
+.np-stop, .np-play {
+  border: 0; border-radius: 50%; background: var(--raise); color: var(--fg); cursor: pointer;
 }
-.stop-btn svg { width: 100%; height: 100%; fill: currentColor; }
-.stop-btn:active { box-shadow: var(--sh-in); }
-.stop-btn:disabled { color: var(--muted); opacity: .4; cursor: default; }
-.player-volume { display: flex; align-items: center; gap: 10px; }
-.player-volume svg { width: 20px; height: 20px; flex: none; fill: var(--muted); }
+.np-stop svg, .np-play svg { width: 100%; height: 100%; fill: currentColor; }
+.np-stop {
+  justify-self: end; width: 60px; height: 60px; padding: 19px; box-shadow: var(--sh-out-sm);
+}
+.np-play { width: 88px; height: 88px; padding: 26px; box-shadow: var(--sh-out); }
+.np-stop:active, .np-play:active { box-shadow: var(--sh-in); }
+.np-stop:disabled, .np-play:disabled {
+  color: var(--muted); box-shadow: var(--sh-in); opacity: 1; cursor: default;
+}
+.np-volume { display: flex; align-items: center; gap: 12px; width: 100%; }
+.np-volume svg { width: 20px; height: 20px; flex: none; fill: var(--muted); }
 
-/* -- tab bar under the player: the selected tab is pressed in */
+/* -- the dock: the tab bar floating above the bottom edge */
+.dock {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; pointer-events: none;
+  padding: 24px calc(14px + var(--safe-right)) calc(12px + var(--safe-bottom))
+           calc(14px + var(--safe-left));
+  /* Content scrolling under the bar fades into the page instead of ending at an edge. */
+  background: linear-gradient(to bottom, transparent, var(--bg) 36px);
+}
+
+/* -- tab bar: the selected tab is pressed in */
 .tabs {
-  pointer-events: auto; max-width: 640px; margin: 14px auto 0; padding: 6px;
+  pointer-events: auto; max-width: 640px; margin: 0 auto; padding: 6px;
   display: flex; gap: 6px; border-radius: 26px; background: var(--raise);
   box-shadow: var(--sh-out);
 }

@@ -44,7 +44,7 @@ export function Records({ active, playingId }: { active: boolean; playingId: num
     refresh();
   };
 
-  // After a change in a dialog: the grid and the player bar (the record may be playing).
+  // After a change in a dialog: the grid and the player (the record may be playing).
   const changed = () => { load(); refresh(); };
 
   const count = records?.length ?? 0;

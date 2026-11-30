@@ -40,7 +40,7 @@ working on it. Test outcomes go in [../RESULTS.md](../RESULTS.md).
 | `src/wormhole/settings.py` | Mac + server | Settings changed in the web UI (renderer name, hidden speakers), JSON in `SETTINGS_FILE`; wins over the env file. |
 | `src/wormhole/update.py` | Mac + server | git-based updates: check / fast-forward / rollback (`wormhole update`, web UI). |
 | `src/wormhole/web.py` | Mac + server | `wormhole web`: the JSON API (`routes()`), serves `frontend/`; starts/renames the renderer; re-execs itself after updates. |
-| `ui/` | Mac | Web UI sources (React + TypeScript, Vite): `index.html`, `src/` (`main.tsx`, `App.tsx` with the tabs, `api.ts` (`call`, `get`), `types.ts` (API shapes), `hooks.ts` (polling, volume sliders), `app-context.ts` (`refresh`, `flash`), `style.css`, `components/` one per part: `PlayerBar`, `Speakers`, `Records`, `RecordDialogs`, `Settings`, `Software`, `controls`, `icons`), `public/` (copied as is: `manifest.webmanifest`, `favicon.ico`, `icons/` with the masters `wormhole-dark.svg` / `wormhole-light.svg` and the files rendered from them: favicons, Home Screen, renderer icons, `now-playing.jpg`), `fingerprint.ts`. `node_modules/` git-ignored. |
+| `ui/` | Mac | Web UI sources (React + TypeScript, Vite): `index.html`, `src/` (`main.tsx`, `App.tsx` with the tabs, `api.ts` (`call`, `get`), `types.ts` (API shapes), `hooks.ts` (polling, volume sliders), `app-context.ts` (`refresh`, `flash`), `style.css`, `components/` one per part: `Player`, `Speakers`, `Records`, `RecordDialogs`, `Settings`, `Software`, `controls`, `icons`), `public/` (copied as is: `manifest.webmanifest`, `favicon.ico`, `icons/` with the masters `wormhole-dark.svg` / `wormhole-light.svg` and the files rendered from them: favicons, Home Screen, renderer icons, `now-playing.jpg`), `fingerprint.ts`. `node_modules/` git-ignored. |
 | `src/wormhole/frontend/` | browser | The built UI (`make ui`), committed and served as it is: `index.html`, `assets/app.js`, `assets/app.css`, the files from `ui/public/`, `build.json` (source fingerprint). Never edit by hand. |
 | `bin/wormhole` | Mac + server | POSIX sh launcher; sets `PYTHONPATH`; config `$WORMHOLE_ENV` → `/etc/wormhole/wormhole.env` → `config/local.env`. |
 | `config/local.env` | Mac | Mac settings. |
@@ -98,9 +98,10 @@ When adding a directory or a new kind of file, update this table and the README 
   internet guarantee; it serves the build as it is, offline on the LAN). A test fails when
   `ui/` changed without a rebuild (`build.json` fingerprint). No CDN; npm packages only with
   the user's agreement, versions pinned (`--save-exact`, `package-lock.json`).
-- One component file per part of the page in `ui/src/components/`. The page has tabs
-  (Speakers, Records, Settings) under the player bar (record or source, play/pause/stop,
-  master volume); anything else goes in the Settings tab. `App` polls `/api/state` and passes
+- One component file per part of the page in `ui/src/components/`. The page has four tabs
+  in a bar at the bottom: Player (the default: cover as large as the screen allows, record or
+  source, play/pause/stop, master volume), Speakers, Records, Settings; anything else goes in
+  the Settings tab. `App` polls `/api/state` and passes
   it down; actions call `refresh()` / `flash()` from `useApp()`.
 - API calls only through `call()` / `get()` in `api.ts`, typed with `types.ts`; every
   `/api/...` path used must exist in `web.routes()` (a test checks `ui/src`).
@@ -111,7 +112,7 @@ When adding a directory or a new kind of file, update this table and the README 
 - Phone first (Home Screen app on iPhone): touch targets ≥ 44 px, inputs ≥ 16 px font (else
   iOS zooms), safe-area insets, light and dark palette; check at 390 px and at desktop width.
 - Soft, warm greys (charcoal in dark mode), so the album covers carry the colour: no page
-  header; cards, buttons and the player bar are raised (`--raise`, `--sh-out`), the selected
+  header; cards, buttons and the tab bar are raised (`--raise`, `--sh-out`), the selected
   tab, inputs, tracks and switched-off speakers are pressed in (`--well`, `--sh-in`). Colours
   and shadows only through the tokens in `:root`. The only UI colour is `--switch` (#009dff,
   the logo's blue) on toggle switches; `--err` for error text.

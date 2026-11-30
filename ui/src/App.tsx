@@ -1,16 +1,17 @@
-// The page: tabs (Speakers, Records, Settings) under a floating player bar. The state is
-// polled from /api/state and handed to the parts; there is no refresh button.
+// The page: tabs (Player, Speakers, Records, Settings) in a bar floating above the bottom
+// edge. The state is polled from /api/state and handed to the parts; no refresh button.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AppContext, type AppActions } from "./app-context";
 import { usePolledState } from "./hooks";
-import { GearIcon, RecordIcon, SpeakerIcon } from "./components/icons";
-import { PlayerBar } from "./components/PlayerBar";
+import { GearIcon, NowPlayingIcon, RecordIcon, SpeakerIcon } from "./components/icons";
+import { Player } from "./components/Player";
 import { Records } from "./components/Records";
 import { Settings } from "./components/Settings";
 import { Speakers } from "./components/Speakers";
 import { UPDATE_NOTE } from "./components/Software";
 
 const TABS = [
+  { id: "player", label: "Player", icon: <NowPlayingIcon /> },
   { id: "speakers", label: "Speakers", icon: <SpeakerIcon /> },
   { id: "records", label: "Records", icon: <RecordIcon /> },
   { id: "settings", label: "Settings", icon: <GearIcon /> },
@@ -28,8 +29,8 @@ function rememberedTab(): Tab {
   try {
     const saved = localStorage.getItem(TAB_KEY);
     if (isTab(saved)) return saved;
-  } catch { /* private mode, blocked storage: start at the speakers */ }
-  return "speakers";
+  } catch { /* private mode, blocked storage: start at the player */ }
+  return "player";
 }
 
 type Flash = { text: string; isErr: boolean };
@@ -43,21 +44,23 @@ export function App() {
   const actions = useMemo<AppActions>(() => ({ refresh, flash }), [refresh, flash]);
 
   useEffect(() => {
-    history.replaceState(null, "", tab === "speakers" ? location.pathname : `#${tab}`);
+    history.replaceState(null, "", tab === "player" ? location.pathname : `#${tab}`);
     try { localStorage.setItem(TAB_KEY, tab); } catch { /* see rememberedTab() */ }
   }, [tab]);
 
   const conn = unreachable ? "Wormhole is not reachable. Is the server running?"
     : state?.error ? `OwnTone: ${state.error}` : "";
   const rec = state?.now_playing ?? null;
-  const idle = !rec && state?.renderer?.state !== "PLAYING" && (state?.player?.state ?? "stop")
-    === "stop";
+  const show = (t: Tab) => { setTab(t); window.scrollTo(0, 0); };
 
   return (
     <AppContext.Provider value={actions}>
       <main>
         {conn && <p className="banner err">{conn}</p>}
         {msg.text && <p className={msg.isErr ? "banner err" : "banner"}>{msg.text}</p>}
+        <Panel id="player" active={tab === "player"} className="player-panel">
+          <Player state={state} onChooseRecord={() => show("records")} />
+        </Panel>
         <Panel id="speakers" active={tab === "speakers"}>
           {state === null ? <p className="empty">Loading speakers…</p>
             : !state.error && <Speakers outputs={state.outputs} />}
@@ -70,15 +73,14 @@ export function App() {
         </Panel>
       </main>
 
-      {/* Player bar and tabs, floating above the bottom edge like an iOS tab bar. */}
-      <footer className={idle ? "player idle" : "player"} aria-label="Now playing">
-        <PlayerBar state={state} />
+      {/* The tabs, floating above the bottom edge like an iOS tab bar. */}
+      <footer className="dock">
         <nav className="tabs" role="tablist" aria-label="Views">
           {TABS.map((t) => (
             <button key={t.id} id={`tabbtn-${t.id}`} role="tab" data-tab={t.id}
                     className={tab === t.id ? "tab active" : "tab"}
                     aria-controls={`tab-${t.id}`} aria-selected={tab === t.id}
-                    onClick={() => { setTab(t.id); window.scrollTo(0, 0); }}>
+                    onClick={() => show(t.id)}>
               {t.icon}
               <span>{t.label}</span>
             </button>
