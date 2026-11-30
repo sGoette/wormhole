@@ -21,7 +21,7 @@ export function Player(props: { state: State | null; onChooseRecord: () => void 
     : streaming || (stopped && resumable) ? r?.source || "Turntable"
     : ownState !== "stop" ? "OwnTone" : "Nothing playing";
   const status = stopped
-    ? resumable ? "Stopped" : "Start a record in the turntable app"
+    ? resumable ? "Stopped" : "No stream"
     : playing ? "Playing" : ownState === "pause" ? "Paused" : "Starting…";
   // From what ffmpeg actually decodes, not from what the turntable announces.
   const lossless = streaming && !!s?.input?.lossless;
