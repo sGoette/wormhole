@@ -123,7 +123,7 @@ function ResultRow(props: { result: SearchResult; onNote: (n: Note) => void;
         <div className="result-title">{a.title}</div>
         <div className="result-meta">{[a.artist, a.year, a.kind].filter(Boolean).join(" · ")}</div>
       </div>
-      <button className="primary result-add" aria-label={`Add ${a.title}`}
+      <button className="result-add" aria-label={`Add ${a.title}`}
               disabled={state !== "add"} onClick={add}>
         {state === "add" ? "Add" : state === "adding" ? "Adding…" : "Added"}
       </button>

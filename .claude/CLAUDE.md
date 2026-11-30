@@ -114,8 +114,10 @@ When adding a directory or a new kind of file, update this table and the README 
 - Soft, warm greys (charcoal in dark mode), so the album covers carry the colour: no page
   header; cards, buttons and the tab bar are raised (`--raise`, `--sh-out`), the selected
   tab, inputs, tracks and switched-off speakers are pressed in (`--well`, `--sh-in`). Colours
-  and shadows only through the tokens in `:root`. The only UI colour is `--switch` (#009dff,
-  the logo's blue) on toggle switches; `--err` for error text.
+  and shadows only through the tokens in `:root`. The only UI colour is berry (#d4145a
+  to #a60a45): `--switch` on toggle switches and `--primary` on primary buttons (`class
+  "primary"`: the one next best click of a form or panel, e.g. Save, Search, Update now; a
+  list of actions stays plain; disabled, a primary button looks plain); `--err` for errors.
 
 ### Shell (`bin/`, `server/`, `scripts/`, `tools/owntone-mac/`)
 - POSIX `#!/bin/sh`: must run with Debian's `dash` and macOS `sh`. No bashisms (`[[ ]]`,

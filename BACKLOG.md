@@ -31,3 +31,17 @@ new `server/update.sh` + `server/wormhole-update.path` / `.service`, tests.
 **Trade-offs:** a check takes 2–3 s instead of being instant (it goes through the helper).
 Rollout: after updating to the version that brings this, run `install.sh` by hand once more;
 from then on every update works from the web UI alone.
+
+## New logo
+
+**Why:** the user no longer likes the current logo (blue, from the icon design round in
+November 2026). Since 2026-11-30 the UI's accent colour is berry (#d4145a to #a60a45), so the
+blue logo also no longer matches the app.
+
+**Agreed approach:** none yet; the user will decide on a new design first. Until then the
+logo and the icons stay as they are.
+
+**Touches:** the two masters `ui/public/icons/wormhole-dark.svg` / `wormhole-light.svg`, then
+`python3 tools/make_icons.py` (favicons, `favicon.ico`, Home Screen and manifest icons, UPnP
+renderer icons, the AirPlay `now-playing.jpg`) and `make ui`; maybe the `theme_color` in
+`ui/public/manifest.webmanifest`.

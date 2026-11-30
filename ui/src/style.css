@@ -1,7 +1,8 @@
 /* wormhole web UI. Phone first (Home Screen app on iPhone), wider screens get a grid.
    Soft surfaces in warm greys (charcoal in the dark palette): cards and buttons are raised
    by a light and a dark shadow, the selected tab, inputs and tracks are pressed in. The
-   album covers carry the colour; the UI's own colour is the blue of the toggle switches. */
+   album covers carry the colour; the UI's own colour is berry, on switches and primary
+   buttons. */
 
 :root {
   --bg: #e7e4df; --bg-top: #efede9;  /* page: a soft light falling from the top */
@@ -10,7 +11,9 @@
   --surface: #dcd8d2;  /* flat fills: empty covers, placeholders */
   --fg: #2d2a26; --muted: #7d776f; --line: rgb(45 42 38 / 10%);
   --on-fg: #f3f0eb;  /* text and icons on filled (--fg) controls */
-  --switch: #009dff;  /* toggle switches only */
+  --switch: #a60a45;  /* berry: toggle switches */
+  --primary: linear-gradient(145deg, #d4145a, #a60a45);  /* berry: the next best click */
+  --on-primary: #fff;
   --err: #c0392b;  /* error messages: they must stand out */
   --sh-out: 6px 6px 16px rgb(110 98 84 / 28%), -6px -6px 16px rgb(255 255 255 / 75%);
   --sh-out-sm: 3px 3px 8px rgb(110 98 84 / 28%), -3px -3px 8px rgb(255 255 255 / 75%);
@@ -107,7 +110,13 @@ main {
 
 /* iOS-style switch, 51x31 like the system one: the one place with colour */
 .switch { position: relative; flex: none; width: 51px; height: 31px; cursor: pointer; }
-.switch input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+/* The real checkbox, invisible, over the whole switch and a little beyond (a 45 px high
+   target for a finger; the switch itself is 31). A form control keeps its own small size
+   unless given one: without width and height it is a 13 px target in the corner. */
+.switch input {
+  position: absolute; top: -7px; left: -6px; width: calc(100% + 12px);
+  height: calc(100% + 14px); opacity: 0; margin: 0; cursor: pointer;
+}
 .switch span {
   position: absolute; inset: 0; border-radius: 16px; background: var(--well);
   box-shadow: var(--sh-in); pointer-events: none; transition: background .2s;
@@ -176,12 +185,18 @@ input[type=text]:focus, select:focus { outline: 2px solid var(--muted); outline-
   background: var(--raise); box-shadow: var(--sh-out-sm); cursor: pointer;
 }
 .row button:active, .text-btn:active { box-shadow: var(--sh-in); }
-/* Primary: raised like the others, set apart by bolder text instead of a hard fill. */
-button.primary {
-  background: var(--raise); color: var(--fg); font-weight: 750; box-shadow: var(--sh-out-sm);
-}
-button.primary:active { box-shadow: var(--sh-in); }
 button:disabled { opacity: .4; cursor: default; }
+/* Primary: the one next best click of a form or panel (Save, Search, Update now), filled in
+   berry. Disabled, it falls back to a plain button, so it doesn't call for a click
+   it can't take. One per form: a list of actions (search results) stays plain. */
+button.primary {
+  background: var(--primary); color: var(--on-primary); font-weight: 700;
+  box-shadow: var(--sh-out-sm), inset 0 1px 0 rgb(255 255 255 / 25%);
+}
+button.primary:active { box-shadow: inset 2px 2px 6px rgb(60 0 20 / 40%); }
+button.primary:disabled {
+  background: var(--raise); color: var(--muted); box-shadow: var(--sh-out-sm); opacity: 1;
+}
 
 /* -- settings tab: the groups at a readable width, centred on wide screens */
 .settings { max-width: 640px; margin: 0 auto; }
@@ -400,8 +415,9 @@ select { flex: 1; min-width: 0; }
 .result-meta { font-size: 13px; color: var(--muted); }
 .result-add {
   flex: none; min-height: 44px; padding: 8px 16px; border: 0; border-radius: 22px;
-  font-weight: 600; cursor: pointer;
+  font-weight: 600; background: var(--raise); box-shadow: var(--sh-out-sm); cursor: pointer;
 }
+.result-add:active { box-shadow: var(--sh-in); }
 .link-btn {
   border: 0; padding: 0; background: none; font: inherit; color: var(--fg);
   text-decoration: underline; cursor: pointer;
